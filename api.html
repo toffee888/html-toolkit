@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>API Tester with Loading & Response Time</title>
+<script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 p-4">
+
+<div class="max-w-4xl mx-auto bg-white p-6 rounded-lg shadow-lg">
+  <h1 class="text-2xl font-bold mb-4 text-center">API Tester</h1>
+
+  <!-- API URL & Method -->
+  <div class="flex flex-col md:flex-row md:items-center gap-2 mb-4">
+    <input id="api-url" type="text" placeholder="https://api.example.com/endpoint" class="flex-1 p-2 border rounded shadow focus:outline-none focus:ring-2 focus:ring-blue-400">
+    <select id="http-method" class="p-2 border rounded shadow focus:outline-none focus:ring-2 focus:ring-blue-400">
+      <option>GET</option>
+      <option>POST</option>
+      <option>PUT</option>
+      <option>PATCH</option>
+      <option>DELETE</option>
+    </select>
+    <button id="send-request" class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700 flex items-center gap-2">
+      <span>Send</span>
+      <svg id="spinner" class="animate-spin h-5 w-5 text-white hidden" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+      </svg>
+    </button>
+  </div>
+
+  <!-- Headers -->
+  <div class="mb-4">
+    <h2 class="font-semibold mb-2">Headers</h2>
+    <div id="headers-container" class="space-y-2"></div>
+    <button id="add-header" class="mt-2 bg-green-500 text-white px-2 py-1 rounded hover:bg-green-600">+ Add Header</button>
+  </div>
+
+  <!-- Body -->
+  <div class="mb-4">
+    <h2 class="font-semibold mb-2">Body (JSON)</h2>
+    <textarea id="request-body" rows="6" placeholder='{"key":"value"}' class="w-full p-2 border rounded shadow focus:outline-none focus:ring-2 focus:ring-blue-400"></textarea>
+  </div>
+
+  <!-- Response -->
+  <div>
+    <h2 class="font-semibold mb-2 flex justify-between items-center">
+      Response
+      <span id="response-time" class="text-gray-500 text-sm"></span>
+    </h2>
+    <div id="response-container" class="bg-gray-100 p-3 rounded shadow max-h-64 overflow-auto font-mono text-sm relative">
+      <div id="loading-bar" class="absolute top-0 left-0 h-1 bg-blue-500 w-0"></div>
+      <pre id="response" class="relative z-10"></pre>
+    </div>
+  </div>
+</div>
+
+<script>
+class APITester {
+  constructor() {
+    this.headersContainer = document.getElementById('headers-container');
+    this.sendBtn = document.getElementById('send-request');
+    this.responseEl = document.getElementById('response');
+    this.loadingBar = document.getElementById('loading-bar');
+    this.addHeaderBtn = document.getElementById('add-header');
+    this.urlInput = document.getElementById('api-url');
+    this.methodSelect = document.getElementById('http-method');
+    this.bodyTextarea = document.getElementById('request-body');
+    this.spinner = document.getElementById('spinner');
+    this.responseTimeEl = document.getElementById('response-time');
+
+    this.init();
+    this.loadFromCookies();
+  }
+
+  init() {
+    this.addHeaderBtn.addEventListener('click', () => this.addHeaderRow());
+    this.sendBtn.addEventListener('click', () => this.sendRequest());
+    this.addHeaderRow();
+
+    this.urlInput.addEventListener('input', () => this.saveToCookies());
+    this.methodSelect.addEventListener('change', () => this.saveToCookies());
+    this.bodyTextarea.addEventListener('input', () => this.saveToCookies());
+  }
+
+  addHeaderRow(key = '', value = '') {
+    const div = document.createElement('div');
+    div.className = 'flex gap-2';
+    div.innerHTML = `
+      <input type="text" placeholder="Key" class="flex-1 p-2 border rounded" value="${key}">
+      <input type="text" placeholder="Value" class="flex-1 p-2 border rounded" value="${value}">
+      <button class="bg-red-500 text-white px-2 rounded hover:bg-red-600">X</button>
+    `;
+    const btn = div.querySelector('button');
+    btn.addEventListener('click', () => {
+      div.remove();
+      this.saveToCookies();
+    });
+    div.querySelectorAll('input').forEach(input => input.addEventListener('input', () => this.saveToCookies()));
+    this.headersContainer.appendChild(div);
+  }
+
+  saveToCookies() {
+    const headers = [];
+    this.headersContainer.querySelectorAll('div').forEach(div => {
+      const [keyInput, valueInput] = div.querySelectorAll('input');
+      if (keyInput.value) headers.push({ key: keyInput.value, value: valueInput.value });
+    });
+
+    const data = {
+      url: this.urlInput.value,
+      method: this.methodSelect.value,
+      body: this.bodyTextarea.value,
+      headers
+    };
+
+    document.cookie = `apiTester=${encodeURIComponent(JSON.stringify(data))}; path=/; max-age=31536000`;
+  }
+
+  loadFromCookies() {
+    const match = document.cookie.match(/(^| )apiTester=([^;]+)/);
+    if (match) {
+      try {
+        const data = JSON.parse(decodeURIComponent(match[2]));
+        this.urlInput.value = data.url || '';
+        this.methodSelect.value = data.method || 'GET';
+        this.bodyTextarea.value = data.body || '';
+        if (data.headers && Array.isArray(data.headers)) {
+          this.headersContainer.innerHTML = '';
+          data.headers.forEach(h => this.addHeaderRow(h.key, h.value));
+        }
+      } catch (e) {
+        console.warn('Failed to parse API tester cookie', e);
+      }
+    }
+  }
+
+  async sendRequest() {
+    const url = this.urlInput.value;
+    const method = this.methodSelect.value;
+    const body = this.bodyTextarea.value;
+
+    const headers = {};
+    this.headersContainer.querySelectorAll('div').forEach(div => {
+      const [keyInput, valueInput] = div.querySelectorAll('input');
+      if (keyInput.value) headers[keyInput.value] = valueInput.value;
+    });
+
+    const options = { method, headers };
+    if (['POST', 'PUT', 'PATCH'].includes(method) && body) {
+      try {
+        options.body = JSON.stringify(JSON.parse(body));
+        headers['Content-Type'] = 'application/json';
+      } catch (e) {
+        this.responseEl.textContent = 'Invalid JSON in body';
+        return;
+      }
+    }
+
+    // Start loading
+    this.loadingBar.style.width = '0';
+    this.loadingBar.classList.remove('hidden');
+    this.spinner.classList.remove('hidden');
+    this.responseTimeEl.textContent = '';
+    const startTime = performance.now();
+    this.animateLoadingBar();
+
+    try {
+      const res = await fetch(url, options);
+      const endTime = performance.now();
+      const duration = (endTime - startTime).toFixed(2);
+      this.responseTimeEl.textContent = `⏱ ${duration} ms`;
+
+      const contentType = res.headers.get('content-type');
+      let data;
+      if (contentType && contentType.includes('application/json')) {
+        data = await res.json();
+        this.responseEl.textContent = JSON.stringify(data, null, 2);
+      } else {
+        data = await res.text();
+        this.responseEl.textContent = data;
+      }
+    } catch (err) {
+      this.responseEl.textContent = err.toString();
+    } finally {
+      this.loadingBar.style.width = '100%';
+      setTimeout(() => {
+        this.loadingBar.classList.add('hidden');
+        this.spinner.classList.add('hidden');
+      }, 300);
+    }
+
+    this.saveToCookies();
+  }
+
+  animateLoadingBar() {
+    let width = 0;
+    const interval = setInterval(() => {
+      if (width < 80) width += 1;
+      this.loadingBar.style.width = width + '%';
+      if (width >= 80) clearInterval(interval);
+    }, 20);
+  }
+}
+
+new APITester();
+</script>
+
+</body>
+</html>

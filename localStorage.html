@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Storage & Cookie Manager</title>
+<script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gradient-to-br from-sky-100 via-blue-100 to-purple-100 min-h-screen p-4">
+
+<div class="container mx-auto">
+  <h1 class="text-3xl font-bold text-center mb-8 text-purple-800 drop-shadow-lg">📦 Storage & Cookie Manager</h1>
+  
+  <div id="storage-manager" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6"></div>
+</div>
+
+<script>
+class StorageUI {
+  constructor(type, storage) {
+    this.type = type; // "LocalStorage", "SessionStorage", or "Cookies"
+    this.storage = storage; // localStorage, sessionStorage, or cookies
+    this.container = document.createElement('div');
+    this.container.className = "bg-white p-6 rounded-xl shadow-lg hover:shadow-2xl transition-shadow duration-300";
+    this.render();
+  }
+
+  getAllItems() {
+    if(this.type === 'Cookies') {
+      const pairs = document.cookie.split("; ").filter(Boolean);
+      return pairs.map(p => {
+        const [key, value] = p.split("=");
+        return { key, value: decodeURIComponent(value) };
+      });
+    } else {
+      return Object.keys(this.storage).map(key => ({ key, value: this.storage.getItem(key) }));
+    }
+  }
+
+  setItem(key, value) {
+    if(this.type === 'Cookies') {
+      document.cookie = `${key}=${encodeURIComponent(value)}; path=/;`;
+    } else {
+      this.storage.setItem(key, value);
+    }
+    this.renderItems();
+  }
+
+  deleteItem(key) {
+    if(this.type === 'Cookies') {
+      document.cookie = `${key}=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;`;
+    } else {
+      this.storage.removeItem(key);
+    }
+    this.renderItems();
+  }
+
+  clearAll() {
+    if(this.type === 'Cookies') {
+      this.getAllItems().forEach(item => this.deleteItem(item.key));
+    } else {
+      this.storage.clear();
+    }
+    this.renderItems();
+  }
+
+  renderItems() {
+    const list = this.container.querySelector('ul');
+    list.innerHTML = '';
+    const items = this.getAllItems();
+    if(items.length === 0) {
+      list.innerHTML = '<li class="text-gray-400 text-center py-4">No items</li>';
+    }
+
+    items.forEach(item => {
+      const li = document.createElement('li');
+      li.className = "flex flex-col sm:flex-row justify-between items-start sm:items-center mb-3 p-3 bg-purple-50 rounded-lg hover:bg-purple-100 transition-colors";
+      li.innerHTML = `
+        <div class="break-words flex-1 min-w-0 mb-2 sm:mb-0">
+            <span class="font-semibold">${item.key}:</span> ${item.value}
+        </div>
+        <button class="bg-red-500 text-white px-3 py-1 rounded hover:bg-red-600 sm:ml-2">Delete</button>
+      `;
+      li.querySelector('button').onclick = () => this.deleteItem(item.key);
+      list.appendChild(li);
+    });
+  }
+
+  render() {
+    this.container.innerHTML = `
+      <div class="mb-4">
+        <h2 class="text-xl font-bold mb-3 text-white bg-gradient-to-r from-teal-400 via-blue-400 to-purple-500 p-2 rounded-lg shadow-inner text-center">${this.type}</h2>
+        <div class="flex flex-col sm:flex-row gap-2 mb-4 flex-wrap">
+            <input type="text" placeholder="Key" class="border p-2 rounded flex-1 min-w-0 focus:ring-2 focus:ring-purple-300">
+            <input type="text" placeholder="Value" class="border p-2 rounded flex-1 min-w-0 focus:ring-2 focus:ring-pink-300">
+            <button class="bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600 transition-colors w-full sm:w-auto add-btn">Add</button>
+        </div>
+      </div>
+      <ul class="mb-4"></ul>
+      <button class="w-full bg-gray-500 text-white px-4 py-2 rounded hover:bg-gray-600 transition-colors clear-btn">Clear All</button>
+    `;
+
+    this.container.querySelector('.add-btn').onclick = () => {
+      const key = this.container.querySelector('.key-input').value.trim();
+      const value = this.container.querySelector('.value-input').value.trim();
+      if(key && value) {
+        this.setItem(key, value);
+        this.container.querySelector('.key-input').value = '';
+        this.container.querySelector('.value-input').value = '';
+      }
+    };
+
+    this.container.querySelector('.clear-btn').onclick = () => this.clearAll();
+
+    this.renderItems();
+    document.getElementById('storage-manager').appendChild(this.container);
+  }
+}
+
+// Initialize managers
+new StorageUI('LocalStorage', localStorage);
+new StorageUI('SessionStorage', sessionStorage);
+new StorageUI('Cookies', null);
+</script>
+
+</body>
+</html>

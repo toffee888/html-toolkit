@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JS Error Handler UI</title>
+<script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100">
+
+<!-- Error UI Container -->
+<div id="error-ui" class="fixed bottom-0 right-0 w-full md:w-1/3 max-h-1/2 overflow-y-auto bg-red-100 border-t-4 border-red-600 shadow-lg p-4 hidden z-50">
+  <h2 class="text-red-700 font-bold mb-2">JavaScript Errors</h2>
+  <div id="error-list" class="space-y-2 text-sm font-mono text-red-800"></div>
+  <button id="close-errors" class="mt-2 bg-red-600 text-white px-2 py-1 rounded hover:bg-red-700">Close</button>
+</div>
+
+<script>
+class ErrorUIHandler {
+  constructor() {
+    this.errorList = document.getElementById('error-list');
+    this.errorUI = document.getElementById('error-ui');
+    this.closeButton = document.getElementById('close-errors');
+
+    this.closeButton.addEventListener('click', () => {
+      this.errorUI.classList.add('hidden');
+    });
+
+    window.addEventListener('error', (e) => this.handleError(e));
+    window.addEventListener('unhandledrejection', (e) => this.handlePromiseRejection(e));
+  }
+
+  handleError(event) {
+    const { message, filename, lineno, colno, error } = event;
+    const stack = error?.stack || 'No stack trace available';
+    this.addError(`Error: ${message}\nFile: ${filename}:${lineno}:${colno}\nStack:\n${stack}`);
+  }
+
+  handlePromiseRejection(event) {
+    const reason = event.reason;
+    const message = reason?.message || JSON.stringify(reason);
+    const stack = reason?.stack || 'No stack trace available';
+    this.addError(`Unhandled Promise Rejection:\n${message}\nStack:\n${stack}`);
+  }
+
+  addError(text) {
+    this.errorUI.classList.remove('hidden');
+
+    const errorDiv = document.createElement('div');
+    errorDiv.className = 'bg-red-200 p-2 rounded border border-red-400';
+    errorDiv.textContent = text;
+
+    this.errorList.prepend(errorDiv); // latest error on top
+  }
+}
+
+// Initialize
+const errorHandler = new ErrorUIHandler();
+
+// Example errors for testing
+setTimeout(() => {
+  undefinedFunction(); // ReferenceError
+}, 1000);
+
+Promise.reject(new Error("Test Promise Rejection")); // Unhandled rejection
+</script>
+
+</body>
+</html>
